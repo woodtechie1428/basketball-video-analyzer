@@ -52,17 +52,12 @@ import { errorCode, withCause } from "../utils/errors";
 import { savedDrawingsKey, selectSavedDrawings } from "../../shared/clipDrawings";
 import { projectPlaybackKey, resumePosition } from "../utils/projectPlayback";
 import { useClipDrawingSync } from "../hooks/useClipDrawingSync";
+import { parseVideoTime } from "../utils/format";
+import { PLAYBACK_RATES, SKIPS_BACK, SKIPS_FORWARD, skipForKey, type VideoSkip } from "../utils/videoTransport";
 
 const mac = isMacPlatform(navigator.platform);
 const transportKey = (name: keyof typeof TRANSPORT_KEYS) =>
   keycapLabel(TRANSPORT_KEYS[name].mods, TRANSPORT_KEYS[name].key, mac);
-
-interface Skip {
-  key: keyof typeof TRANSPORT_KEYS;
-  text: string;
-  title: string;
-  run: () => void;
-}
 
 interface VideoPlayerProps {
   videoPath: string | null;
@@ -534,6 +529,7 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
         }
 
         const key = e.key.toLowerCase();
+        const skip = skipForKey(e);
 
         if (key === keyBindings.markInKey) {
           e.preventDefault();
@@ -548,32 +544,9 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
         } else if (key === "escape") {
           e.preventDefault();
           onClearMarks();
-        } else if (key === "arrowright") {
+        } else if (skip) {
           e.preventDefault();
-          if (e.ctrlKey || e.metaKey) {
-            // Ctrl/Cmd + Right Arrow = 1 minute forward
-            skipTime(60);
-          } else if (e.altKey) {
-            // Alt + Right Arrow = 30 seconds forward
-            skipTime(30);
-          } else if (e.shiftKey) {
-            stepFrame(1);
-          } else {
-            skipTime(5);
-          }
-        } else if (key === "arrowleft") {
-          e.preventDefault();
-          if (e.ctrlKey || e.metaKey) {
-            // Ctrl/Cmd + Left Arrow = 1 minute backward
-            skipTime(-60);
-          } else if (e.altKey) {
-            // Alt + Left Arrow = 30 seconds backward
-            skipTime(-30);
-          } else if (e.shiftKey) {
-            stepFrame(-1);
-          } else {
-            skipTime(-5);
-          }
+          runSkip(skip);
         } else if (
           key >= "1" &&
           key <= "9" &&
@@ -593,10 +566,7 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
       return () => document.removeEventListener("keydown", handleKeyPress);
     }, [onMarkIn, onMarkOut, onClearMarks, onQuickTag, isPlaying, keyBindings]);
 
-    // Calculate frame duration (assuming 30fps)
-    const frameDuration = 1 / 30;
-
-    const stepFrame = (direction: number) => {
+    const stepFrame = (seconds: number) => {
       const video = videoRef.current;
       if (video) {
         // Pause the video if it's playing
@@ -609,7 +579,7 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
         // Move one frame forward or backward
         const newTime = Math.max(
           0,
-          Math.min(dur, video.currentTime + direction * frameDuration)
+          Math.min(dur, video.currentTime + seconds)
         );
         video.currentTime = newTime;
         setCurrentTime(newTime);
@@ -732,6 +702,11 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
       }
     };
 
+    const runSkip = ({ seconds, frame }: VideoSkip) => {
+      if (frame) stepFrame(seconds);
+      else skipTime(seconds);
+    };
+
     const editingAnnotation = savedAnnotations.find(
       a => a.id === editingTimingId
     );
@@ -749,47 +724,6 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
       return `${minutes}:${seconds.toString().padStart(2, "0")}`;
     };
 
-    const parseTime = (timeString: string): number | null => {
-      if (!timeString.trim()) return null;
-
-      // Remove extra spaces and normalize
-      const cleaned = timeString.trim();
-
-      // Match patterns: HH:MM:SS, MM:SS, or just SS
-      const timeRegex = /^(?:(\d{1,2}):)?(\d{1,2}):(\d{1,2})$|^(\d{1,4})$/;
-      const match = cleaned.match(timeRegex);
-
-      if (!match) return null;
-
-      let hours = 0,
-        minutes = 0,
-        seconds = 0;
-
-      if (match[4]) {
-        // Just seconds (e.g., "90" = 1:30)
-        seconds = parseInt(match[4], 10);
-      } else {
-        // HH:MM:SS or MM:SS format
-        if (match[1] !== undefined) {
-          // HH:MM:SS format
-          hours = parseInt(match[1], 10);
-          minutes = parseInt(match[2], 10);
-          seconds = parseInt(match[3], 10);
-        } else {
-          // MM:SS format
-          minutes = parseInt(match[2], 10);
-          seconds = parseInt(match[3], 10);
-        }
-      }
-
-      // Validate ranges
-      if (seconds >= 60 || minutes >= 60 || hours >= 24) {
-        return null;
-      }
-
-      return hours * 3600 + minutes * 60 + seconds;
-    };
-
     const handleTimeSearch = () => {
       setTimeSearchError(null);
 
@@ -798,7 +732,7 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
         return;
       }
 
-      const targetTime = parseTime(timeSearchValue);
+      const targetTime = parseVideoTime(timeSearchValue);
 
       if (targetTime === null) {
         setTimeSearchError(t("app.video.timeSearch.invalidFormat"));
@@ -836,19 +770,6 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
     const phase = markPhase(markInTime, markOutTime);
     const region = markedRegion(markInTime, markOutTime, currentTime);
     const pct = (time: number) => (duration > 0 ? (time / duration) * 100 : 0);
-
-    const SKIPS_BACK: Skip[] = [
-      { key: "back1m", text: "−1m", title: "app.video.skip1minBack", run: () => skipTime(-60) },
-      { key: "back30s", text: "−30s", title: "app.video.skip30sBack", run: () => skipTime(-30) },
-      { key: "back5s", text: "−5s", title: "app.video.skip5sBack", run: () => skipTime(-5) },
-      { key: "backFrame", text: "−1f", title: "app.video.previousFrame", run: () => stepFrame(-1) },
-    ];
-    const SKIPS_FORWARD: Skip[] = [
-      { key: "fwdFrame", text: "+1f", title: "app.video.nextFrame", run: () => stepFrame(1) },
-      { key: "fwd5s", text: "+5s", title: "app.video.skip5sForward", run: () => skipTime(5) },
-      { key: "fwd30s", text: "+30s", title: "app.video.skip30sForward", run: () => skipTime(30) },
-      { key: "fwd1m", text: "+1m", title: "app.video.skip1minForward", run: () => skipTime(60) },
-    ];
 
     if (!videoPath) {
       return (
@@ -1148,7 +1069,7 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
                     <div key={skip.key} className={styles.ctl}>
                       <button
                         type="button"
-                        onClick={skip.run}
+                        onClick={() => runSkip(skip)}
                         className={styles.skipButton}
                         title={t(skip.title)}
                         aria-label={t(skip.title)}
@@ -1165,7 +1086,7 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
                     <div key={skip.key} className={styles.ctl}>
                       <button
                         type="button"
-                        onClick={skip.run}
+                        onClick={() => runSkip(skip)}
                         className={styles.skipButton}
                         title={t(skip.title)}
                         aria-label={t(skip.title)}
@@ -1277,7 +1198,7 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
                   </button>
                   {speedMenu.mounted && (
                     <div className={styles.speedMenu} data-closing={speedMenu.closing || undefined}>
-                      {[0.5, 0.75, 1, 1.25, 1.5, 2].map(rate => (
+                      {PLAYBACK_RATES.map(rate => (
                         <button
                           key={rate}
                           type="button"

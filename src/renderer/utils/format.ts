@@ -16,6 +16,18 @@ export const formatDuration = (seconds: number): string => {
   return `${m}:${s.toString().padStart(2, "0")}`;
 };
 
+export const parseVideoTime = (value: string): number | null => {
+  const match = value.trim().match(/^(?:(\d{1,2}):)?(\d{1,2}):(\d{1,2})$|^(\d{1,4})$/);
+  if (!match) return null;
+
+  const [, hoursText, minutesText, secondsText, secondsOnly] = match;
+  const hours = Number(hoursText ?? 0);
+  const minutes = Number(minutesText ?? 0);
+  const seconds = Number(secondsOnly ?? secondsText);
+  if (hours >= 24 || minutes >= 60 || seconds >= 60) return null;
+  return hours * 3600 + minutes * 60 + seconds;
+};
+
 export const formatDateTime = (dateString: string, language: string): string =>
   new Date(dateString).toLocaleDateString(language, {
     year: "numeric",

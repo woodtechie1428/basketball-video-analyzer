@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faSearch } from "@fortawesome/free-solid-svg-icons";
 import styles from "../styles/PresentMode.module.css";
 import { Clip } from "../../types/global";
 import { formatVideoSrc } from "../utils/paths";
@@ -8,6 +10,8 @@ import { findCategory, parseIds, type CategoryNode } from "../utils/clipFilters"
 import { IDLE_MS, progressSegments, segmentGapPx } from "../utils/presentProgress";
 import { chipInk } from "../utils/chipInk";
 import { useFocusTrap } from "../hooks/useFocusTrap";
+import { formatDuration, parseVideoTime } from "../utils/format";
+import { PLAYBACK_RATES, SKIPS_BACK, SKIPS_FORWARD, skipForKey, type VideoSkip } from "../utils/videoTransport";
 
 /** Each half of the fade through black between clips. */
 const FADE_MS = 160;
@@ -25,19 +29,26 @@ export const PresentMode: React.FC<PresentModeProps> = ({
 }) => {
   const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement>(null);
-  // Hidden controls stay in the tab order, so Tab must not leave the overlay.
+  // Keep keyboard focus within the overlay during playback.
   const trapRef = useFocusTrap(true);
   const idleTimer = useRef<number>();
+  const soughtToEnd = useRef(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   // What is on screen. It catches up with currentIndex at black.
   const [displayIndex, setDisplayIndex] = useState(0);
   const [fading, setFading] = useState(false);
   const [isPlaying, setIsPlaying] = useState(true);
   const [autoAdvance, setAutoAdvance] = useState(true);
-  const [clipFraction, setClipFraction] = useState(0);
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [timeInput, setTimeInput] = useState("");
+  const [timeInputError, setTimeInputError] = useState<string | null>(null);
   const [controlsVisible, setControlsVisible] = useState(true);
 
   const currentClip = clips[displayIndex];
+  const canSeek = duration > 0 && currentIndex === displayIndex;
+  const clipFraction = duration > 0 ? currentTime / duration : 0;
 
   useEffect(() => {
     if (currentIndex === displayIndex) {
@@ -78,11 +89,52 @@ export const PresentMode: React.FC<PresentModeProps> = ({
     const video = videoRef.current;
     if (!video) return;
     if (video.paused) {
-      video.play();
+      void video.play().catch(() => {});
     } else {
       video.pause();
     }
   }, []);
+
+  const seek = useCallback((time: number, pause = false) => {
+    const video = videoRef.current;
+    if (!video || !canSeek || !Number.isFinite(video.duration) || !Number.isFinite(time)) return;
+
+    // Use the cut file's runtime. Burned-in drawing pauses can extend it.
+    const target = Math.min(video.duration, Math.max(0, time));
+    soughtToEnd.current = target === video.duration;
+    // An explicit seek to the end should leave this clip on screen.
+    if (pause || soughtToEnd.current) video.pause();
+    video.currentTime = target;
+    setCurrentTime(target);
+  }, [canSeek]);
+
+  const runSkip = useCallback(({ seconds, frame }: VideoSkip) => {
+    const video = videoRef.current;
+    if (video) seek(video.currentTime + seconds, frame);
+  }, [seek]);
+
+  const jumpToTime = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const time = parseVideoTime(timeInput);
+    if (time === null) {
+      setTimeInputError("app.video.timeSearch.invalidFormat");
+    } else if (time > duration) {
+      setTimeInputError("app.video.timeSearch.timeExceedsVideo");
+    } else {
+      seek(time);
+      setTimeInput("");
+      setTimeInputError(null);
+    }
+  };
+
+  const changeRate = (rate: number) => {
+    const video = videoRef.current;
+    if (!video) return;
+    setPlaybackRate(rate);
+    // Loading the next file restores defaultPlaybackRate on this element.
+    video.defaultPlaybackRate = rate;
+    video.playbackRate = rate;
+  };
 
   const wake = useCallback(() => {
     setControlsVisible(true);
@@ -90,64 +142,71 @@ export const PresentMode: React.FC<PresentModeProps> = ({
     idleTimer.current = window.setTimeout(() => setControlsVisible(false), IDLE_MS);
   }, []);
 
-  useEffect(() => {
-    wake();
-    window.addEventListener("keydown", wake);
-    return () => {
-      window.removeEventListener("keydown", wake);
-      window.clearTimeout(idleTimer.current);
-    };
-  }, [wake]);
-
   // Each clip shows its caption for a moment, auto-advance included.
   useEffect(() => {
     wake();
+    return () => window.clearTimeout(idleTimer.current);
   }, [displayIndex, wake]);
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
-    setClipFraction(0);
+    soughtToEnd.current = false;
+    setCurrentTime(0);
+    setDuration(0);
+    setTimeInput("");
+    setTimeInputError(null);
     video.load();
     video.play().catch(() => {
       // Autoplay can be interrupted; ignore
     });
   }, [displayIndex]);
 
-  const handleEnded = useCallback(() => {
+  const handleEnded = useCallback((event: React.SyntheticEvent<HTMLVideoElement>) => {
+    setIsPlaying(false);
     // During a fade the clip on screen is not the current one; advancing
     // from it would skip the clip the fade is heading to.
-    if (!autoAdvance || currentIndex !== displayIndex) return;
-    if (currentIndex < clips.length - 1) {
+    if (autoAdvance && !soughtToEnd.current && event.currentTarget.ended && currentIndex === displayIndex) {
       goToNext();
-    } else {
-      setIsPlaying(false);
     }
-  }, [autoAdvance, currentIndex, displayIndex, clips.length, goToNext]);
+  }, [autoAdvance, currentIndex, displayIndex, goToNext]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      switch (e.key) {
-        case "Escape":
-          onClose();
-          break;
-        case " ":
-          e.preventDefault();
-          togglePlay();
-          break;
-        case "ArrowRight":
-          e.preventDefault();
-          goToNext();
-          break;
-        case "ArrowLeft":
-          e.preventDefault();
-          goToPrev();
-          break;
+      wake();
+      if (e.key === "Tab") return; // The dialog's focus trap handles Tab.
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      // Let the seek field, slider, speed picker and focused buttons behave natively.
+      const target = e.target;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLSelectElement ||
+        (target instanceof HTMLButtonElement && (e.key === " " || e.key === "Enter"))
+      ) return;
+
+      // Keep the recording player's document shortcuts from running behind the dialog.
+      e.stopPropagation();
+      const skip = skipForKey(e);
+      if (skip) {
+        e.preventDefault();
+        runSkip(skip);
+      } else if (e.key === " ") {
+        e.preventDefault();
+        togglePlay();
+      } else if (e.key === "PageUp" || e.key === "PageDown") {
+        e.preventDefault();
+        if (e.key === "PageUp") goToPrev();
+        else goToNext();
       }
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose, togglePlay, goToNext, goToPrev]);
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [onClose, togglePlay, goToNext, goToPrev, runSkip, wake]);
 
   if (!currentClip) {
     return null;
@@ -176,6 +235,7 @@ export const PresentMode: React.FC<PresentModeProps> = ({
       aria-labelledby="present-clip-title"
       data-idle={controlsVisible ? undefined : ""}
       onPointerMove={wake}
+      onKeyDown={e => e.stopPropagation()}
       // A mouse click leaves focus where it was: a clicked button would turn
       // focus-visible on the next arrow key and pin the controls on screen.
       onMouseDown={e => {
@@ -202,13 +262,17 @@ export const PresentMode: React.FC<PresentModeProps> = ({
             ref={videoRef}
             className={styles.video}
             src={formatVideoSrc(currentClip.output_path)}
-            onPlay={() => setIsPlaying(true)}
+            onPlay={() => {
+              soughtToEnd.current = false;
+              setIsPlaying(true);
+            }}
             onPause={() => setIsPlaying(false)}
             onEnded={handleEnded}
-            onTimeUpdate={e => {
-              const video = e.currentTarget;
-              setClipFraction(video.currentTime / video.duration);
+            onLoadedMetadata={e => {
+              const length = e.currentTarget.duration;
+              setDuration(Number.isFinite(length) ? length : 0);
             }}
+            onTimeUpdate={e => setCurrentTime(e.currentTarget.currentTime)}
             autoPlay
           />
         </div>
@@ -251,14 +315,57 @@ export const PresentMode: React.FC<PresentModeProps> = ({
           <h2 id="present-clip-title" className={styles.clipTitle}>{currentClip.title}</h2>
 
           <div className={styles.controlStack}>
+            <div className={styles.seekRow}>
+              <input
+                type="range"
+                className={styles.scrubber}
+                min={0}
+                max={duration}
+                step="any"
+                value={Math.min(currentTime, duration)}
+                disabled={!canSeek}
+                onChange={e => seek(e.currentTarget.valueAsNumber)}
+                aria-label={t("app.timeline.currentPosition")}
+                aria-valuetext={`${formatDuration(currentTime)} / ${formatDuration(duration)}`}
+              />
+              <span className={styles.timeReadout}>
+                {formatDuration(currentTime)} / {formatDuration(duration)}
+              </span>
+              <form className={styles.timeSearch} onSubmit={jumpToTime}>
+                <input
+                  type="text"
+                  value={timeInput}
+                  onChange={e => {
+                    setTimeInput(e.currentTarget.value);
+                    setTimeInputError(null);
+                  }}
+                  placeholder="0:00"
+                  title={t("app.video.timeSearch.tooltip")}
+                  aria-label={t("app.video.timeSearch.jumpToTime")}
+                  aria-invalid={timeInputError !== null}
+                  disabled={!canSeek}
+                />
+                <button
+                  type="submit"
+                  className={styles.iconBtn}
+                  disabled={!canSeek || !timeInput.trim()}
+                  title={t("app.video.timeSearch.jumpToTime")}
+                  aria-label={t("app.video.timeSearch.jumpToTime")}
+                >
+                  <FontAwesomeIcon icon={faSearch} />
+                </button>
+                {timeInputError && <span className={styles.timeSearchError} role="alert">{t(timeInputError)}</span>}
+              </form>
+            </div>
             <div className={styles.controls}>
               <button
                 type="button"
                 className={styles.iconBtn}
                 onClick={goToPrev}
                 disabled={currentIndex === 0}
-                title={t("app.present.previous")}
+                title={`${t("app.present.previous")} (Page ↑)`}
                 aria-label={t("app.present.previous")}
+                aria-keyshortcuts="PageUp"
               >
                 <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
                   <path d="M6 5v14" stroke="currentColor" strokeWidth="2" />
@@ -288,30 +395,55 @@ export const PresentMode: React.FC<PresentModeProps> = ({
                 className={styles.iconBtn}
                 onClick={goToNext}
                 disabled={currentIndex === clips.length - 1}
-                title={t("app.present.next")}
+                title={`${t("app.present.next")} (Page ↓)`}
                 aria-label={t("app.present.next")}
+                aria-keyshortcuts="PageDown"
               >
                 <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
                   <path d="M18 5v14" stroke="currentColor" strokeWidth="2" />
                   <path d="M5 5.5v13L15 12z" fill="currentColor" />
                 </svg>
               </button>
+              <div className={styles.skipGroup}>
+                {[...SKIPS_BACK, ...SKIPS_FORWARD].map(skip => (
+                  <button
+                    key={skip.key}
+                    type="button"
+                    className={`${styles.iconBtn} ${styles.skipBtn}`}
+                    onClick={() => runSkip(skip)}
+                    title={t(skip.title)}
+                    aria-label={t(skip.title)}
+                    disabled={!canSeek}
+                  >
+                    {skip.text}
+                  </button>
+                ))}
+              </div>
+              <select
+                className={styles.speed}
+                value={playbackRate}
+                onChange={e => changeRate(Number(e.currentTarget.value))}
+                aria-label={t("app.video.playbackSpeed")}
+                title={t("app.video.playbackSpeed")}
+              >
+                {PLAYBACK_RATES.map(rate => <option key={rate} value={rate}>{rate}x</option>)}
+              </select>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={autoAdvance}
+                className={styles.switch}
+                onClick={() => setAutoAdvance(prev => !prev)}
+              >
+                {t("app.present.autoAdvance")}
+                <span aria-hidden="true" className={styles.switchTrack}>
+                  <span className={styles.switchKnob} />
+                </span>
+                <span aria-hidden="true" className={styles.switchState}>
+                  {t(autoAdvance ? "app.present.on" : "app.present.off")}
+                </span>
+              </button>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={autoAdvance}
-              className={styles.switch}
-              onClick={() => setAutoAdvance(prev => !prev)}
-            >
-              {t("app.present.autoAdvance")}
-              <span aria-hidden="true" className={styles.switchTrack}>
-                <span className={styles.switchKnob} />
-              </span>
-              <span aria-hidden="true" className={styles.switchState}>
-                {t(autoAdvance ? "app.present.on" : "app.present.off")}
-              </span>
-            </button>
           </div>
         </div>
       </div>

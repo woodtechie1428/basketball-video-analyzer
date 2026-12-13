@@ -16,9 +16,9 @@
   font-family: var(--font-body);
 }
 
-/* 178px: the top padding plus the progress and caption under the picture. */
+/* Leave room for the caption and both rows of playback controls. */
 .stage {
-  width: min(94vw, calc((95vh - 178px) * 16 / 9));
+  width: min(94vw, calc((95vh - 250px) * 16 / 9));
   outline: none;
 }
 
@@ -67,8 +67,7 @@
 }
 
 .caption {
-  position: relative;
-  margin-top: 26px;
+  margin-top: 18px;
 }
 
 /* As tall as the counter; the taller chip overhangs it instead of pushing the title down. */
@@ -110,7 +109,7 @@
 }
 
 .clipTitle {
-  margin: 10px 0 0;
+  margin: 6px 0 0;
   overflow: hidden;
   color: var(--on-black-text);
   font-family: var(--font-body);
@@ -123,18 +122,82 @@
 }
 
 .controlStack {
-  position: absolute;
-  right: 0;
-  bottom: 0;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: 16px;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.seekRow,
+.controls,
+.skipGroup,
+.timeSearch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.scrubber {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--on-black-accent);
+  cursor: pointer;
+}
+
+.timeReadout,
+.skipBtn,
+.speed,
+.timeSearch input {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.timeReadout {
+  margin-inline: 6px;
+  color: var(--on-black-text-2);
+  white-space: nowrap;
+}
+
+.timeSearch {
+  position: relative;
+}
+
+.timeSearch input,
+.speed {
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 6px;
+  border: 1px solid var(--on-black-rule);
+  border-radius: 0;
+  background: var(--bg-black);
+  color: var(--on-black-text);
+  color-scheme: dark;
+}
+
+.timeSearch input {
+  width: 8ch;
+}
+
+.timeSearchError {
+  position: absolute;
+  z-index: 1;
+  inset-inline-end: 0;
+  bottom: calc(100% + 4px);
+  width: max-content;
+  max-width: 30ch;
+  padding: 6px 8px;
+  border: 1px solid var(--on-black-rule);
+  background: var(--bg-black);
 }
 
 .controls {
-  display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.skipGroup {
+  gap: 4px;
+  margin-inline: 4px;
 }
 
 .iconBtn {
@@ -152,6 +215,15 @@
   cursor: pointer;
 }
 
+.controlStack .iconBtn {
+  width: 36px;
+  height: 36px;
+}
+
+.skipBtn {
+  font-size: 12px;
+}
+
 .iconBtn:hover:not(:disabled),
 .switch:hover {
   background: var(--on-black-hover);
@@ -164,7 +236,10 @@
 }
 
 .iconBtn:focus-visible,
-.switch:focus-visible {
+.switch:focus-visible,
+.scrubber:focus-visible,
+.speed:focus-visible,
+.timeSearch input:focus-visible {
   outline: var(--focus-ring-width) solid var(--focus-ring-color);
   outline-offset: 2px;
 }
@@ -188,7 +263,8 @@
 .switch {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+  margin-inline-start: auto;
   height: 36px;
   padding: 0 4px;
   border: 0;
@@ -196,7 +272,7 @@
   background: none;
   color: var(--on-black-text-2);
   font: inherit;
-  font-size: 19px;
+  font-size: 14px;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -205,8 +281,8 @@
   position: relative;
   box-sizing: border-box;
   flex: none;
-  width: 46px;
-  height: 26px;
+  width: 32px;
+  height: 18px;
   border: 1px solid var(--on-black-text-2);
 }
 
@@ -214,8 +290,8 @@
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 20px;
-  height: 20px;
+  width: 12px;
+  height: 12px;
   background: var(--on-black-text-2);
 }
 
