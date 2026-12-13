@@ -575,6 +575,7 @@
       "noProjectsDescription": "Crea il tuo primo progetto per iniziare con l'analisi video.",
       "videoMissingBadge": "Video mancante",
       "videoMissingTitle": "File video non trovato",
+      "savedClipsAvailable": "Puoi ancora gestire e presentare le clip salvate nella libreria delle clip.",
       "videoMissingMessage": "Il file video di questo progetto non si trova più in \"{{path}}\". Vuoi individuarlo?",
       "videoMissingLocate": "Individua video",
       "videoRelinkSuccess": "File video aggiornato.",

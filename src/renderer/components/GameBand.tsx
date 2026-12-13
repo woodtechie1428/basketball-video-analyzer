@@ -10,7 +10,7 @@ interface GameBandProps {
   disabled: boolean;
   onSwitch: (recording: ProjectVideo) => void;
   onAdd: () => void;
-  onReadScoreboard: () => void;
+  onReadScoreboard?: () => void;
 }
 
 /** The band over the film: which game recording is open, and Add game. */
@@ -32,7 +32,7 @@ export const GameBand: React.FC<GameBandProps> = ({ recordings, activeId, disabl
       >
         {recordings.map(video => <option key={video.id} value={video.id}>{video.video_name}</option>)}
       </SelectField>
-      <button type="button" className={styles.scoreboardBtn} onClick={onReadScoreboard} disabled={disabled}>
+      <button type="button" className={styles.scoreboardBtn} onClick={onReadScoreboard} disabled={disabled || !onReadScoreboard}>
         {t("app.scoreboard.open")}
         <span className={styles.experimental}>{t("app.scoreboard.experimental")}</span>
       </button>

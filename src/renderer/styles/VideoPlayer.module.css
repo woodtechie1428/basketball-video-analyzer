@@ -806,6 +806,10 @@
   line-height: 24px;
 }
 
+.missingPath {
+  overflow-wrap: anywhere;
+}
+
 .emptyText p {
   margin: 6px 0 16px;
   color: var(--on-black-text-2);

@@ -1,6 +1,6 @@
 import type { ProjectVideo } from "../main/projectVideos";
 import { isSamePath } from "../shared/clipDrawings";
-import { activeRecordingKey } from "./utils/projectPlayback";
+import { activeRecordingKey, chooseProjectRecording } from "./utils/projectPlayback";
 import React, { useState, useCallback, useRef, useEffect, useMemo, useReducer } from "react";
 import { useTranslation } from "react-i18next";
 import { Mark } from "./components/Mark";
@@ -77,7 +77,10 @@ export const App: React.FC = () => {
   const [recordings, setRecordings] = useState<ProjectVideo[]>([]);
   const recordingRequest = useRef(0);
   const [startAt, setStartAt] = useState<number | null>(null);
-  const [videoPath, setVideoPath] = useState<string | null>(null);
+  const [recordingSelection, setRecordingSelection] = useState<{ id: number; available: boolean } | null>(null);
+  const activeRecording = recordings.find(recording => recording.id === recordingSelection?.id);
+  const videoPath = recordingSelection?.available ? activeRecording?.video_path ?? null : null;
+  const missingRecording = videoPath ? undefined : activeRecording;
   const [playerReload, setPlayerReload] = useState(0);
   const [currentProject, setCurrentProject] = useState<any | null>(null);
   // Playback time lives in a ref + subscriber set rather than App state so
@@ -125,6 +128,7 @@ export const App: React.FC = () => {
   const [isSidePanelCollapsed, setIsSidePanelCollapsed] = useState(() => loadPref(STORAGE_KEYS.SIDE_PANEL_COLLAPSED, true));
   const [bottomPanelHeight, setBottomPanelHeight] = useState(() => loadPref(STORAGE_KEYS.BOTTOM_PANEL_HEIGHT, 300));
   const [isBottomPanelCollapsed, setIsBottomPanelCollapsed] = useState(() => loadPref(STORAGE_KEYS.BOTTOM_PANEL_COLLAPSED, false));
+  const timelineVisible = !isBottomPanelCollapsed && !missingRecording;
   const [bottomListWidth, setBottomListWidth] = useState<ListWidth>(() =>
     parseListWidth(loadPref<unknown>(STORAGE_KEYS.BOTTOM_LIST_WIDTH, "narrow")));
   // Plan 048's layout presets call this too, so a preset change persists like a manual one.
@@ -215,12 +219,8 @@ export const App: React.FC = () => {
         const hasProjects = projects && projects.length > 0;
         setHasExistingProjects(hasProjects);
 
-        // Always open the Select Project panel when no video is loaded — new
-        // users included. It's the only entry point for creating a project,
-        // importing from YouTube, or loading a saved session. It used to open
-        // only when projects already existed, so a first-time user landed on
-        // the empty screen with no way to reach it.
-        if (!videoPath) {
+        // Open the selector at startup. An open project can have no playable source.
+        if (!currentProject) {
           setShowProjectSelector(true);
         }
       } catch (error) {
@@ -236,7 +236,7 @@ export const App: React.FC = () => {
     };
 
     checkExistingProjects();
-  }, [videoPath, t]);
+  }, [currentProject?.id, t]);
 
   // Load clips and categories when refresh trigger changes
   useEffect(() => {
@@ -308,7 +308,7 @@ export const App: React.FC = () => {
         e.preventDefault();
         setIsSidePanelCollapsed(v => !v);
         markLayoutEdited();
-      } else if (e.key === "2") {
+      } else if (e.key === "2" && !missingRecording) {
         e.preventDefault();
         setIsBottomPanelCollapsed(v => !v);
         markLayoutEdited();
@@ -316,7 +316,7 @@ export const App: React.FC = () => {
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [markLayoutEdited]);
+  }, [markLayoutEdited, missingRecording]);
 
   useEffect(() => {
     savePref(STORAGE_KEYS.BOTTOM_PANEL_COLLAPSED, isBottomPanelCollapsed);
@@ -481,8 +481,11 @@ export const App: React.FC = () => {
 
   const projectNameFor = (videoName: string) => videoName.replace(/\.[^/.]+$/, "");
 
-  const activateRecording = (projectId: number, recording: ProjectVideo, time: number | null = null) => {
-    if (videoPath === recording.video_path && currentProject?.id === projectId) {
+  const activateRecording = (
+    recording: ProjectVideo,
+    { time = null, available = true }: { time?: number | null; available?: boolean } = {},
+  ) => {
+    if (available && videoPath === recording.video_path && activeRecording?.id === recording.id) {
       if (time !== null) handleTimeSeek(time);
       return;
     }
@@ -491,18 +494,25 @@ export const App: React.FC = () => {
     setMarkInTime(null);
     setMarkOutTime(null);
     setCurrentQuarter(null);
-    setStartAt(time);
-    setVideoPath(recording.video_path);
-    savePref(activeRecordingKey(projectId), recording.id);
+    setStartAt(available ? time : null);
+    setRecordingSelection({ id: recording.id, available });
+    if (!available) setIsSidePanelCollapsed(false);
+    savePref(activeRecordingKey(recording.project_id), recording.id);
   };
 
-  const openProject = async (project: Project, filePath: string) => {
+  const openProject = async (project: Project, filePath?: string) => {
     const request = ++recordingRequest.current;
     const videos = await window.electronAPI.getProjectVideos(project.id);
     if (request !== recordingRequest.current) return;
-    const video = videos.find(item => isSamePath(item.video_path, filePath));
+    const previous = loadPref<number | null>(activeRecordingKey(project.id), null);
+    const preferred = filePath
+      ? videos.find(video => isSamePath(video.video_path, filePath))
+      : videos.find(video => video.id === previous) ?? videos.find(video => isSamePath(video.video_path, project.video_path));
+    const exists = await window.electronAPI.checkPathsExist(videos.map(video => video.video_path));
+    if (request !== recordingRequest.current) return;
+    const video = chooseProjectRecording(videos, preferred, exists);
     if (!video) throw new Error("Project recording missing");
-    activateRecording(project.id, video);
+    activateRecording(video, { available: !!exists[video.video_path] });
     setRecordings(videos);
     setCurrentProject(project);
     setRefreshTrigger((prev) => prev + 1);
@@ -532,14 +542,14 @@ export const App: React.FC = () => {
     if (!currentProject || recording.project_id !== currentProject.id) return;
     const request = ++recordingRequest.current;
     try {
-      const id = currentProject.id;
       const files = await window.electronAPI.checkPathsExist([recording.video_path]);
       if (request !== recordingRequest.current) return;
-      if (!files[recording.video_path]) {
+      const available = !!files[recording.video_path];
+      if (!available && time !== null) {
         await relocate(recording, request, time, true);
         return;
       }
-      activateRecording(id, recording, time);
+      activateRecording(recording, { time, available });
     } catch (error) {
       showError(withCause(t("app.projects.recordingError"), error));
     }
@@ -563,16 +573,15 @@ export const App: React.FC = () => {
     }
     // Picking the same file again keeps the path, so the player has to be remounted to retry it.
     setPlayerReload(count => count + 1);
-    activateRecording(id, updated, time);
+    activateRecording(updated, { time });
     refreshClips();
   };
 
-  // The player's Locate video button, for a received video that changed in the shared folder.
+  // The player's Locate video button, for a missing or changed recording.
   const locateActiveRecording = async () => {
-    const recording = recordings.find(item => item.video_path === videoPath);
-    if (!recording) return;
+    if (!activeRecording) return;
     try {
-      await relocate(recording, ++recordingRequest.current, null, false);
+      await relocate(activeRecording, ++recordingRequest.current, null, false);
     } catch (error) {
       showError(withCause(t("app.projects.recordingError"), error));
     }
@@ -621,7 +630,7 @@ export const App: React.FC = () => {
         const videos = await window.electronAPI.getProjectVideos(id);
         if (request !== recordingRequest.current) return;
         setRecordings(videos);
-        activateRecording(id, recording);
+        activateRecording(recording);
       }
     } catch (error) {
       showError(withCause(t("app.projects.recordingError"), error));
@@ -630,7 +639,6 @@ export const App: React.FC = () => {
     }
   };
 
-  const activeRecording = recordings.find(recording => recording.video_path === videoPath);
   const gameClips = useMemo(() => clips.filter(clip => videoPath && isSamePath(clip.video_path, videoPath)), [clips, videoPath]);
 
   const handleChooserOpen = async (project: Project) => {
@@ -699,45 +707,14 @@ export const App: React.FC = () => {
   };
 
   // `locate` is the selector's Locate video… button: relink the missing video it flagged, no confirm.
-  const handleSelectProject = async (project: any, locate = false) => {
+  const handleSelectProject = async (project: Project, locate = false) => {
     try {
       setIsLoading(true);
-
-      let videoPathToUse: string;
-      let projectToUse = project;
-
-      if (locate) {
-        const located = await locateRecording(project.video_path, false);
-        if (!located) return;
-        projectToUse = { ...project, video_path: located.path, video_name: located.name };
-        videoPathToUse = located.path;
-      } else {
-        const videos = await window.electronAPI.getProjectVideos(project.id);
-        const previous = loadPref<number | null>(activeRecordingKey(project.id), null);
-        videoPathToUse = videos.find(video => video.id === previous)?.video_path ?? project.video_path;
-
-        const existence = await window.electronAPI.checkPathsExist(
-          [...new Set([videoPathToUse, ...videos.map(video => video.video_path)])],
-        );
-        if (!existence[videoPathToUse]) {
-          const located = await locateRecording(videoPathToUse);
-          if (located) {
-            if (videoPathToUse === project.video_path) {
-              projectToUse = { ...project, video_path: located.path, video_name: located.name };
-            }
-            videoPathToUse = located.path;
-          } else {
-            // Open another game that is still on disk, so one missing file can't lock the project.
-            const fallback = videos.find(video => existence[video.video_path]);
-            if (!fallback) return;
-            videoPathToUse = fallback.video_path;
-          }
-        }
-      }
-
+      const located = locate ? await locateRecording(project.video_path, false) : null;
+      if (locate && !located) return;
+      const selected = located ? { ...project, video_path: located.path, video_name: located.name } : project;
       await window.electronAPI.updateProjectLastOpened(project.id);
-
-      await openProject(projectToUse, videoPathToUse);
+      await openProject(selected, located?.path);
     } catch (error) {
       console.error("Error selecting project:", error);
     } finally {
@@ -951,9 +928,10 @@ export const App: React.FC = () => {
             <button
               type="button"
               className={`${styles.headerBtn} ${styles.iconBtn}`}
-              aria-pressed={!isBottomPanelCollapsed}
+              aria-pressed={timelineVisible}
               aria-label={t("app.buttons.bottomPanel")}
-              title={isBottomPanelCollapsed ? t("app.buttons.showBottomPanel") : t("app.buttons.hideBottomPanel")}
+              title={timelineVisible ? t("app.buttons.hideBottomPanel") : t("app.buttons.showBottomPanel")}
+              disabled={!!missingRecording}
               onClick={() => {
                 setIsBottomPanelCollapsed(!isBottomPanelCollapsed);
                 markLayoutEdited();
@@ -1006,13 +984,14 @@ export const App: React.FC = () => {
                   disabled={isLoading}
                   onSwitch={handleSwitchRecording}
                   onAdd={handleAddRecording}
-                  onReadScoreboard={handleOpenScoreboard}
+                  onReadScoreboard={videoPath ? handleOpenScoreboard : undefined}
                 />
               )}
               <VideoPlayer
-                key={`${currentProject?.id}:${videoPath}:${playerReload}`}
+                key={`${currentProject?.id}:${activeRecording?.id}:${videoPath}:${playerReload}`}
                 ref={videoPlayerRef}
                 videoPath={videoPath}
+                missingVideoPath={missingRecording?.video_path}
                 projectId={currentProject?.id}
                 recordingId={activeRecording?.id}
                 firstRecording={activeRecording?.id === recordings[0]?.id}
@@ -1037,17 +1016,17 @@ export const App: React.FC = () => {
             {/* Bottom Panel - Timeline */}
             <div
               className={`${styles.bottomPanel} ${
-                isBottomPanelCollapsed ? styles.bottomPanelCollapsed : ""
+                timelineVisible ? "" : styles.bottomPanelCollapsed
               }`}
               style={
                 {
-                  height: isBottomPanelCollapsed ? 0 : `${bottomPanelHeight}px`,
+                  height: timelineVisible ? `${bottomPanelHeight}px` : 0,
                   "--panel-height": `${bottomPanelHeight}px`,
                 } as React.CSSProperties
               }
               ref={resizeRef}
             >
-              {!isBottomPanelCollapsed && (
+              {timelineVisible && (
                 <div
                   className={styles.resizeHandle}
                   onMouseDown={startBottomResize}
@@ -1067,7 +1046,7 @@ export const App: React.FC = () => {
                 </div>
               )}
               <div className={styles.timelineContent}>
-                {currentProject && (
+                {currentProject && videoPath && (
                   <Timeline
                     clips={gameClips}
                     categories={categories}

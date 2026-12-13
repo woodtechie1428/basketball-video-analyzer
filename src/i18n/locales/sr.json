@@ -581,6 +581,7 @@
       "noProjectsDescription": "Napravite svoj prvi projekat da počnete sa analizom snimaka.",
       "videoMissingBadge": "Snimak nedostaje",
       "videoMissingTitle": "Video fajl nije pronađen",
+      "savedClipsAvailable": "Sačuvanim isečcima i dalje možete da upravljate i da ih prikazujete u biblioteci isečaka.",
       "videoMissingMessage": "Video fajl za ovaj projekat više nije na „{{path}}“. Želite li da ga pronađete?",
       "videoMissingLocate": "Pronađi snimak",
       "videoRelinkSuccess": "Video fajl ažuriran.",

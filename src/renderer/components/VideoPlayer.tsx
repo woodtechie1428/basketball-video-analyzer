@@ -61,6 +61,7 @@ const transportKey = (name: keyof typeof TRANSPORT_KEYS) =>
 
 interface VideoPlayerProps {
   videoPath: string | null;
+  missingVideoPath?: string;
   projectId?: number;
   recordingId?: number;
   startAt?: number | null;
@@ -97,6 +98,7 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
   (
     {
       videoPath,
+      missingVideoPath,
       projectId,
       recordingId,
       startAt,
@@ -517,6 +519,7 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
     };
 
     useEffect(() => {
+      if (!videoPath) return;
       const handleKeyPress = (e: KeyboardEvent) => {
         // Ignore keyboard shortcuts when user is typing in an input field
         if (
@@ -564,7 +567,7 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
 
       document.addEventListener("keydown", handleKeyPress);
       return () => document.removeEventListener("keydown", handleKeyPress);
-    }, [onMarkIn, onMarkOut, onClearMarks, onQuickTag, isPlaying, keyBindings]);
+    }, [videoPath, onMarkIn, onMarkOut, onClearMarks, onQuickTag, isPlaying, keyBindings]);
 
     const stepFrame = (seconds: number) => {
       const video = videoRef.current;
@@ -770,6 +773,23 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
     const phase = markPhase(markInTime, markOutTime);
     const region = markedRegion(markInTime, markOutTime, currentTime);
     const pct = (time: number) => (duration > 0 ? (time / duration) * 100 : 0);
+
+    if (missingVideoPath) {
+      return (
+        <div className={styles.emptyWell}>
+          <div className={styles.emptyText}>
+            <h3>{t("app.projects.videoMissingTitle")}</h3>
+            <p className={styles.missingPath}>{t("app.video.pathLabel")} {missingVideoPath}</p>
+            <p>{t("app.projects.savedClipsAvailable")}</p>
+            {onLocate && (
+              <button type="button" className={styles.openProjectsButton} onClick={onLocate}>
+                {t("app.projects.locateVideoAction")}
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
 
     if (!videoPath) {
       return (

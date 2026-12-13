@@ -557,6 +557,7 @@
       "noProjectsDescription": "Create your first project to get started with video analysis.",
       "videoMissingBadge": "Video missing",
       "videoMissingTitle": "Video file not found",
+      "savedClipsAvailable": "You can still manage and present saved clips in the Clip Library.",
       "videoMissingMessage": "The video file for this project is no longer at \"{{path}}\". Would you like to locate it?",
       "videoMissingLocate": "Locate video",
       "videoRelinkSuccess": "Video file updated.",

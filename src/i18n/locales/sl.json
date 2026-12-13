@@ -587,6 +587,7 @@
       "noProjectsDescription": "Ustvarite svoj prvi projekt za začetek analize videa.",
       "videoMissingBadge": "Video manjka",
       "videoMissingTitle": "Video datoteke ni mogoče najti",
+      "savedClipsAvailable": "Shranjene posnetke lahko še vedno urejate in predvajate v knjižnici posnetkov.",
       "videoMissingMessage": "Video datoteka za ta projekt ni več na »{{path}}«. Ali jo želite poiskati?",
       "videoMissingLocate": "Poišči video",
       "videoRelinkSuccess": "Video datoteka je bila posodobljena.",

@@ -581,6 +581,7 @@
       "noProjectsDescription": "Sukurkite pirmąjį projektą, kad pradėtumėte vaizdo įrašų analizę.",
       "videoMissingBadge": "Vaizdo įrašo trūksta",
       "videoMissingTitle": "Vaizdo įrašo failas nerastas",
+      "savedClipsAvailable": "Išsaugotus klipus vis dar galima tvarkyti ir rodyti klipų bibliotekoje.",
       "videoMissingMessage": "Šio projekto vaizdo įrašo failo nebėra vietoje „{{path}}“. Ar norite jį surasti?",
       "videoMissingLocate": "Surasti vaizdo įrašą",
       "videoRelinkSuccess": "Vaizdo įrašo failas atnaujintas.",

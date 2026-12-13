@@ -576,6 +576,7 @@
       "noProjectsDescription": "Video analizine başlamak için ilk projenizi oluşturun.",
       "videoMissingBadge": "Video eksik",
       "videoMissingTitle": "Video dosyası bulunamadı",
+      "savedClipsAvailable": "Kaydedilen klipleri Klip Kitaplığı’nda yönetmeye ve sunmaya devam edebilirsiniz.",
       "videoMissingMessage": "Bu projenin video dosyası artık \"{{path}}\" konumunda değil. Konumunu bulmak ister misiniz?",
       "videoMissingLocate": "Videoyu bul",
       "videoRelinkSuccess": "Video dosyası güncellendi.",
