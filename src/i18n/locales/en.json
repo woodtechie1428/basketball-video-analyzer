@@ -636,6 +636,11 @@
     "present": {
       "title": "Present mode",
       "present": "Present",
+      "presentOnTv": "Present on TV",
+      "videoWindow": "Clip Video",
+      "tvHelp": "In Control Center, open Screen Mirroring, select your TV, and share the “{{windowName}}” window.",
+      "showVideoWindow": "Show video window",
+      "videoWindowError": "Could not open the video window.",
       "clipCounter": "Clip {{current}} of {{total}}",
       "previous": "Previous clip",
       "next": "Next clip",

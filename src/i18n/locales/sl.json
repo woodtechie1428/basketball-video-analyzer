@@ -666,6 +666,11 @@
     "present": {
       "title": "Način predstavitve",
       "present": "Predstavi",
+      "presentOnTv": "Predvajaj na TV",
+      "videoWindow": "Video posnetka",
+      "tvHelp": "V nadzornem središču odprite zrcaljenje zaslona, izberite televizor in delite okno »{{windowName}}«.",
+      "showVideoWindow": "Prikaži okno z videom",
+      "videoWindowError": "Okna z videom ni bilo mogoče odpreti.",
       "clipCounter": "Posnetek {{current}} od {{total}}",
       "previous": "Prejšnji posnetek",
       "next": "Naslednji posnetek",

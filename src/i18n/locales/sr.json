@@ -660,6 +660,11 @@
     "present": {
       "title": "Režim prezentacije",
       "present": "Prezentuj",
+      "presentOnTv": "Prikaži na TV-u",
+      "videoWindow": "Video isečka",
+      "tvHelp": "U Kontrolnom centru otvorite preslikavanje ekrana, izaberite TV i delite prozor „{{windowName}}“.",
+      "showVideoWindow": "Prikaži prozor sa videom",
+      "videoWindowError": "Nije moguće otvoriti prozor sa videom.",
       "clipCounter": "Klip {{current}} od {{total}}",
       "previous": "Prethodni klip",
       "next": "Sledeći klip",

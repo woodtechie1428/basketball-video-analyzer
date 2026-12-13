@@ -3,3 +3,5 @@
 // (protocol registration + handler) and the renderer (URL building) so the two
 // sides can never drift.
 export const MEDIA_SCHEME = "clip-media";
+
+export const PRESENT_VIDEO_WINDOW = "present-clip-video";

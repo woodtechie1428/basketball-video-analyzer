@@ -655,6 +655,11 @@
     "present": {
       "title": "Mode présentation",
       "present": "Présenter",
+      "presentOnTv": "Présenter sur la TV",
+      "videoWindow": "Vidéo du clip",
+      "tvHelp": "Dans le centre de contrôle, ouvrez Recopie de l’écran, sélectionnez votre téléviseur et partagez la fenêtre « {{windowName}} ».",
+      "showVideoWindow": "Afficher la fenêtre vidéo",
+      "videoWindowError": "Impossible d’ouvrir la fenêtre vidéo.",
       "clipCounter": "Clip {{current}} sur {{total}}",
       "previous": "Clip précédent",
       "next": "Clip suivant",

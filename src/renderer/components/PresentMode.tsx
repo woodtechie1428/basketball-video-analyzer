@@ -19,16 +19,19 @@ const FADE_MS = 160;
 interface PresentModeProps {
   clips: Clip[];
   categories: CategoryNode[];
+  videoWindow?: Window;
   onClose: () => void;
 }
 
 export const PresentMode: React.FC<PresentModeProps> = ({
   clips,
   categories,
+  videoWindow,
   onClose,
 }) => {
   const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement>(null);
+  const activeClipButton = useRef<HTMLButtonElement>(null);
   // Keep keyboard focus within the overlay during playback.
   const trapRef = useFocusTrap(true);
   const idleTimer = useRef<number>();
@@ -137,16 +140,21 @@ export const PresentMode: React.FC<PresentModeProps> = ({
   };
 
   const wake = useCallback(() => {
+    if (videoWindow) return;
     setControlsVisible(true);
     window.clearTimeout(idleTimer.current);
     idleTimer.current = window.setTimeout(() => setControlsVisible(false), IDLE_MS);
-  }, []);
+  }, [videoWindow]);
 
   // Each clip shows its caption for a moment, auto-advance included.
   useEffect(() => {
     wake();
     return () => window.clearTimeout(idleTimer.current);
   }, [displayIndex, wake]);
+
+  useEffect(() => {
+    if (videoWindow) activeClipButton.current?.scrollIntoView({ block: "nearest" });
+  }, [displayIndex, videoWindow]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -222,6 +230,33 @@ export const PresentMode: React.FC<PresentModeProps> = ({
     total: clips.length,
   }).split("{n}");
   const playLabel = isPlaying ? t("app.buttons.pause") : t("app.buttons.play");
+  const video = (
+    <video
+      ref={videoRef}
+      className={styles.video}
+      style={videoWindow ? {
+        display: "block",
+        width: "100vw",
+        height: "100vh",
+        objectFit: "contain",
+        opacity: fading ? 0 : 1,
+        transition: `opacity ${FADE_MS}ms`,
+      } : undefined}
+      src={formatVideoSrc(currentClip.output_path)}
+      onPlay={() => {
+        soughtToEnd.current = false;
+        setIsPlaying(true);
+      }}
+      onPause={() => setIsPlaying(false)}
+      onEnded={handleEnded}
+      onLoadedMetadata={e => {
+        const length = e.currentTarget.duration;
+        setDuration(Number.isFinite(length) ? length : 0);
+      }}
+      onTimeUpdate={e => setCurrentTime(e.currentTarget.currentTime)}
+      autoPlay
+    />
+  );
 
   // The clip library sets container-type: inline-size, which makes it the
   // containing block for fixed descendants. Portal to body so inset: 0
@@ -229,11 +264,11 @@ export const PresentMode: React.FC<PresentModeProps> = ({
   return createPortal(
     <div
       ref={trapRef}
-      className={styles.presentMode}
+      className={`${styles.presentMode} ${videoWindow ? styles.tvController : ""}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="present-clip-title"
-      data-idle={controlsVisible ? undefined : ""}
+      data-idle={controlsVisible || videoWindow ? undefined : ""}
       onPointerMove={wake}
       onKeyDown={e => e.stopPropagation()}
       // A mouse click leaves focus where it was: a clicked button would turn
@@ -257,25 +292,27 @@ export const PresentMode: React.FC<PresentModeProps> = ({
       {/* Opening focus lands here, not on Exit: a focused Exit turns
           focus-visible on the first arrow key and would never hide. */}
       <div className={styles.stage} tabIndex={-1} data-autofocus data-fading={fading || undefined}>
-        <div className={styles.frame}>
-          <video
-            ref={videoRef}
-            className={styles.video}
-            src={formatVideoSrc(currentClip.output_path)}
-            onPlay={() => {
-              soughtToEnd.current = false;
-              setIsPlaying(true);
-            }}
-            onPause={() => setIsPlaying(false)}
-            onEnded={handleEnded}
-            onLoadedMetadata={e => {
-              const length = e.currentTarget.duration;
-              setDuration(Number.isFinite(length) ? length : 0);
-            }}
-            onTimeUpdate={e => setCurrentTime(e.currentTarget.currentTime)}
-            autoPlay
-          />
-        </div>
+        {videoWindow ? (
+          <>
+            {createPortal(
+              <>
+                {video}
+                <div aria-hidden="true" style={{
+                  position: "fixed", inset: "0 0 auto", height: 24, WebkitAppRegion: "drag",
+                } as React.CSSProperties} />
+              </>,
+              videoWindow.document.body,
+            )}
+            <div className={styles.tvHelp}>
+              <p>{t("app.present.tvHelp", { windowName: t("app.present.videoWindow") })}</p>
+              <button type="button" className={styles.showVideoWindow} onClick={() => videoWindow.focus()}>
+                {t("app.present.showVideoWindow")}
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className={styles.frame}>{video}</div>
+        )}
 
         <div
           className={styles.progress}
@@ -446,6 +483,23 @@ export const PresentMode: React.FC<PresentModeProps> = ({
             </div>
           </div>
         </div>
+        {videoWindow && (
+          <ol className={styles.playlist} aria-label={t("app.clips.library")}>
+            {clips.map((clip, index) => (
+              <li key={clip.id}>
+                <button
+                  type="button"
+                  ref={index === displayIndex ? activeClipButton : undefined}
+                  aria-current={index === displayIndex ? "true" : undefined}
+                  onClick={() => setCurrentIndex(index)}
+                >
+                  <span>{clip.title}</span>
+                  <span className={styles.playlistDuration}>{formatDuration(clip.duration)}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        )}
       </div>
     </div>,
     document.body

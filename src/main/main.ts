@@ -73,7 +73,7 @@ import {
   getSessionSource,
 } from "./database";
 import { RECEIVED_VIDEO_CHANGED, assertReceivedUnchanged, checkReceivedInPlace } from "./bundleFiles";
-import { MEDIA_SCHEME } from "../shared/media";
+import { MEDIA_SCHEME, PRESENT_VIDEO_WINDOW } from "../shared/media";
 import { buildDrawingGraph, selectClipDrawings, MAX_CLIP_DRAWINGS } from "../shared/clipDrawings";
 import { parseVideoLink } from "./videoLink";
 import { LineBuffer, downloadOutcome, lastPrintedPath, progressPercent, templateLiteral } from "./ytdlpOutput";
@@ -334,6 +334,30 @@ const createWindow = (): void => {
     },
     titleBarStyle: "default",
     show: false,
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(({ url, frameName }) => {
+    if (process.platform !== "darwin" || url !== "about:blank" || frameName !== PRESENT_VIDEO_WINDOW) {
+      return { action: "deny" };
+    }
+    // Keep the pop-up same-origin so Present can control its single video element.
+    return {
+      action: "allow",
+      overrideBrowserWindowOptions: {
+        width: 720,
+        height: 405,
+        minWidth: 320,
+        minHeight: 180,
+        frame: false,
+        backgroundColor: "#000000",
+        show: false,
+      },
+    };
+  });
+  mainWindow.webContents.on("did-create-window", videoWindow => {
+    videoWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    videoWindow.webContents.on("will-navigate", event => event.preventDefault());
+    videoWindow.showInactive();
   });
 
   mainWindow.loadFile(path.join(__dirname, "../renderer/index.html"));

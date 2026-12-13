@@ -655,6 +655,11 @@
     "present": {
       "title": "Sunum modu",
       "present": "Sun",
+      "presentOnTv": "TV’de sun",
+      "videoWindow": "Klip videosu",
+      "tvHelp": "Denetim Merkezi’nde Ekran Yansıtma’yı açın, TV’nizi seçin ve “{{windowName}}” penceresini paylaşın.",
+      "showVideoWindow": "Video penceresini göster",
+      "videoWindowError": "Video penceresi açılamadı.",
       "clipCounter": "Klip {{current}} / {{total}}",
       "previous": "Önceki klip",
       "next": "Sonraki klip",

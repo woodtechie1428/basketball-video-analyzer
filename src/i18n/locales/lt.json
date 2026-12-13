@@ -660,6 +660,11 @@
     "present": {
       "title": "Pristatymo režimas",
       "present": "Pristatyti",
+      "presentOnTv": "Rodyti per TV",
+      "videoWindow": "Klipo vaizdas",
+      "tvHelp": "Valdymo centre atidarykite ekrano dubliavimo meniu, pasirinkite televizorių ir bendrinkite langą „{{windowName}}“.",
+      "showVideoWindow": "Rodyti vaizdo langą",
+      "videoWindowError": "Nepavyko atidaryti vaizdo lango.",
       "clipCounter": "Klipas {{current}} iš {{total}}",
       "previous": "Ankstesnis klipas",
       "next": "Kitas klipas",

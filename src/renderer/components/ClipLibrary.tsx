@@ -17,7 +17,9 @@ import {
   faFileCode,
   faFileZipper,
   faShareNodes,
+  faTv,
 } from "@fortawesome/free-solid-svg-icons";
+import { PRESENT_VIDEO_WINDOW } from "../../shared/media";
 import styles from "../styles/ClipLibrary.module.css";
 import { useToastContext } from "../contexts/ToastContext";
 import { useConfirm } from "../contexts/ConfirmContext";
@@ -87,6 +89,7 @@ interface ClipLibraryProps {
   /** Clips were edited or deleted here, so App's copy (Timeline, Stats) is stale. */
   onClipsChanged: () => void;
   onJumpToSource: (clip: Clip) => void;
+  onPresent: () => void;
   /** Ask the side panel for at least this many pixels. */
   onRequestWidth?: (minimum: number) => void;
 }
@@ -99,6 +102,7 @@ export const ClipLibrary: React.FC<ClipLibraryProps> = React.memo(({
   currentProject,
   onClipsChanged,
   onJumpToSource,
+  onPresent,
   onRequestWidth,
 }) => {
   const { t } = useTranslation();
@@ -126,7 +130,7 @@ export const ClipLibrary: React.FC<ClipLibraryProps> = React.memo(({
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">(() => loadPref(STORAGE_KEYS.CLIP_SORT_ORDER, "desc") as "asc" | "desc");
   const [isExporting, setIsExporting] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
-  const [showPresent, setShowPresent] = useState(false);
+  const [presentation, setPresentation] = useState<{ clips: Clip[]; videoWindow?: Window } | null>(null);
   const [showShare, setShowShare] = useState(false);
   const [showDonationNudge, setShowDonationNudge] = useState(() =>
     nudgeDue(loadPref(STORAGE_KEYS.EXPORTED_CLIPS_TOTAL, 0)),
@@ -138,6 +142,17 @@ export const ClipLibrary: React.FC<ClipLibraryProps> = React.memo(({
   const exportMenuRef = useRef<HTMLDivElement>(null);
   const exportButtonRef = useRef<HTMLButtonElement>(null);
   const exportMenu = usePresence(exportMenuOpen, 120);
+
+  const closePresentation = useCallback(() => setPresentation(null), []);
+  const videoWindow = presentation?.videoWindow;
+  useEffect(() => {
+    if (!videoWindow) return;
+    videoWindow.addEventListener("pagehide", closePresentation);
+    return () => {
+      videoWindow.removeEventListener("pagehide", closePresentation);
+      if (!videoWindow.closed) videoWindow.close();
+    };
+  }, [closePresentation, videoWindow]);
 
   const changeViewMode = (mode: "grid" | "table") => {
     setViewMode(mode);
@@ -239,6 +254,23 @@ export const ClipLibrary: React.FC<ClipLibraryProps> = React.memo(({
     () => sortClips(filteredClips, sortBy, sortOrder),
     [filteredClips, sortBy, sortOrder],
   );
+
+  const startPresentation = (onTV: boolean) => {
+    if (sortedClips.length === 0) return;
+    if (onTV) {
+      const output = window.open("about:blank", PRESENT_VIDEO_WINDOW);
+      if (!output) {
+        showError(t("app.present.videoWindowError"));
+        return;
+      }
+      output.document.title = t("app.present.videoWindow");
+      Object.assign(output.document.body.style, { margin: "0", overflow: "hidden", background: "#000" });
+      setPresentation({ clips: sortedClips, videoWindow: output });
+    } else {
+      setPresentation({ clips: sortedClips });
+    }
+    onPresent();
+  };
 
   const summary = summarize(filteredClips, clips.length);
 
@@ -691,12 +723,22 @@ export const ClipLibrary: React.FC<ClipLibraryProps> = React.memo(({
         <div className={styles.libraryActions}>
           <button
             type="button"
-            onClick={() => setShowPresent(true)}
+            onClick={() => startPresentation(false)}
             disabled={sortedClips.length === 0}
             className={`${styles.textBtn} ${styles.textBtnStrong}`}
           >
             <FontAwesomeIcon icon={faPlay} /> {t("app.present.present")}
           </button>
+          {window.electronAPI?.platform === "darwin" && (
+            <button
+              type="button"
+              onClick={() => startPresentation(true)}
+              disabled={sortedClips.length === 0}
+              className={styles.textBtn}
+            >
+              <FontAwesomeIcon icon={faTv} /> {t("app.present.presentOnTv")}
+            </button>
+          )}
           <button
             type="button"
             onClick={openClipFolder}
@@ -1012,11 +1054,12 @@ export const ClipLibrary: React.FC<ClipLibraryProps> = React.memo(({
         )}
       </div>
 
-      {showPresent && sortedClips.length > 0 && (
+      {presentation && (
         <PresentMode
-          clips={sortedClips}
+          clips={presentation.clips}
           categories={categories}
-          onClose={() => setShowPresent(false)}
+          videoWindow={presentation.videoWindow}
+          onClose={closePresentation}
         />
       )}
 

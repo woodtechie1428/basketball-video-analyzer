@@ -654,6 +654,11 @@
     "present": {
       "title": "Modalità presentazione",
       "present": "Presenta",
+      "presentOnTv": "Presenta sulla TV",
+      "videoWindow": "Video della clip",
+      "tvHelp": "Nel Centro di Controllo, apri Duplica schermo, seleziona la TV e condividi la finestra «{{windowName}}».",
+      "showVideoWindow": "Mostra finestra video",
+      "videoWindowError": "Impossibile aprire la finestra video.",
       "clipCounter": "Clip {{current}} di {{total}}",
       "previous": "Clip precedente",
       "next": "Clip successiva",

@@ -654,6 +654,11 @@
     "present": {
       "title": "Modo presentación",
       "present": "Presentar",
+      "presentOnTv": "Presentar en TV",
+      "videoWindow": "Vídeo del clip",
+      "tvHelp": "En el centro de control, abre Duplicar pantalla, selecciona el televisor y comparte la ventana «{{windowName}}».",
+      "showVideoWindow": "Mostrar ventana de vídeo",
+      "videoWindowError": "No se pudo abrir la ventana de vídeo.",
       "clipCounter": "Clip {{current}} de {{total}}",
       "previous": "Clip anterior",
       "next": "Clip siguiente",

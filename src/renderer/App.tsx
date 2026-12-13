@@ -614,6 +614,7 @@ export const App: React.FC = () => {
   }, [videoPath, recordings, handleTimeSeek]);
 
   const handleOpenProjects = useCallback(() => setShowProjectSelector(true), []);
+  const pauseSource = useCallback(() => videoPlayerRef.current?.pause(), []);
   const handleOpenScoreboard = useCallback(() => setShowScoreboard(true), []);
   const handleSwitchRecording = useCallback((recording: ProjectVideo) => {
     void switchRecordingRef.current(recording);
@@ -1102,6 +1103,7 @@ export const App: React.FC = () => {
                 currentProject={currentProject}
                 onClipsChanged={refreshClips}
                 onJumpToSource={handleClipSelect}
+                onPresent={pauseSource}
                 onRequestWidth={ensureSidePanelWidth}
               />
             </div>

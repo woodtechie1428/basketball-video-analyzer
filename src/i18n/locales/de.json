@@ -654,6 +654,11 @@
     "present": {
       "title": "Präsentationsmodus",
       "present": "Präsentieren",
+      "presentOnTv": "Auf dem TV präsentieren",
+      "videoWindow": "Clip-Video",
+      "tvHelp": "Öffne im Kontrollzentrum die Bildschirmsynchronisierung, wähle deinen Fernseher und teile das Fenster „{{windowName}}“.",
+      "showVideoWindow": "Videofenster anzeigen",
+      "videoWindowError": "Das Videofenster konnte nicht geöffnet werden.",
       "clipCounter": "Clip {{current}} von {{total}}",
       "previous": "Vorheriger Clip",
       "next": "Nächster Clip",

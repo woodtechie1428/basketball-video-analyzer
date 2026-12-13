@@ -22,6 +22,80 @@
   outline: none;
 }
 
+.tvController .stage {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 900px);
+  max-height: 100%;
+  min-height: 0;
+}
+
+.tvController .clipTitle {
+  font-size: clamp(28px, 3vw, 42px);
+}
+
+.tvHelp {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  color: var(--on-black-text-2);
+}
+
+.tvHelp p {
+  margin: 0;
+}
+
+.showVideoWindow,
+.playlist button {
+  border: 1px solid var(--on-black-rule);
+  background: transparent;
+  color: var(--on-black-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.showVideoWindow {
+  padding: 6px 10px;
+}
+
+.playlist {
+  min-height: 0;
+  margin: 18px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.playlist li + li {
+  margin-top: 4px;
+}
+
+.playlist button {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: start;
+}
+
+.showVideoWindow:hover,
+.playlist button:hover,
+.playlist button[aria-current] {
+  background: var(--on-black-hover);
+}
+
+.playlist button[aria-current] {
+  border-inline-start-color: var(--on-black-accent);
+}
+
+.playlistDuration {
+  color: var(--on-black-text-2);
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
 .frame {
   width: 100%;
   aspect-ratio: 16 / 9;
@@ -237,6 +311,8 @@
 
 .iconBtn:focus-visible,
 .switch:focus-visible,
+.showVideoWindow:focus-visible,
+.playlist button:focus-visible,
 .scrubber:focus-visible,
 .speed:focus-visible,
 .timeSearch input:focus-visible {

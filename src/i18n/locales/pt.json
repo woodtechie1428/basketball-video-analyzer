@@ -656,6 +656,11 @@
     "present": {
       "title": "Modo apresentação",
       "present": "Apresentar",
+      "presentOnTv": "Apresentar na TV",
+      "videoWindow": "Vídeo do clipe",
+      "tvHelp": "Na Central de Controle, abra Espelhamento de Tela, selecione a TV e compartilhe a janela “{{windowName}}”.",
+      "showVideoWindow": "Mostrar janela de vídeo",
+      "videoWindowError": "Não foi possível abrir a janela de vídeo.",
       "clipCounter": "Clip {{current}} de {{total}}",
       "previous": "Clip anterior",
       "next": "Clip seguinte",
