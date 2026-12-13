@@ -10,8 +10,9 @@ import { findCategory, parseIds, type CategoryNode } from "../utils/clipFilters"
 import { IDLE_MS, progressSegments, segmentGapPx } from "../utils/presentProgress";
 import { chipInk } from "../utils/chipInk";
 import { useFocusTrap } from "../hooks/useFocusTrap";
+import { isPlaybackInput, useFrameStepHold } from "../hooks/useFrameStepHold";
 import { formatDuration, parseVideoTime } from "../utils/format";
-import { PLAYBACK_RATES, SKIPS_BACK, SKIPS_FORWARD, skipForKey, type VideoSkip } from "../utils/videoTransport";
+import { frameStepTarget, PLAYBACK_RATES, SKIPS_BACK, SKIPS_FORWARD, skipForKey, type VideoSkip } from "../utils/videoTransport";
 
 /** Each half of the fade through black between clips. */
 const FADE_MS = 160;
@@ -98,22 +99,24 @@ export const PresentMode: React.FC<PresentModeProps> = ({
     }
   }, []);
 
-  const seek = useCallback((time: number, pause = false) => {
+  const seek = useCallback((time: number, pause = false): boolean => {
     const video = videoRef.current;
-    if (!video || !canSeek || !Number.isFinite(video.duration) || !Number.isFinite(time)) return;
+    if (!video || !canSeek || !Number.isFinite(video.duration) || !Number.isFinite(time)) return false;
 
     // Use the cut file's runtime. Burned-in drawing pauses can extend it.
     const target = Math.min(video.duration, Math.max(0, time));
     soughtToEnd.current = target === video.duration;
     // An explicit seek to the end should leave this clip on screen.
     if (pause || soughtToEnd.current) video.pause();
+    if (target === video.currentTime) return false;
     video.currentTime = target;
     setCurrentTime(target);
+    return true;
   }, [canSeek]);
 
   const runSkip = useCallback(({ seconds, frame }: VideoSkip) => {
     const video = videoRef.current;
-    if (video) seek(video.currentTime + seconds, frame);
+    return video ? seek(video.currentTime + seconds, frame) : false;
   }, [seek]);
 
   const jumpToTime = (event: React.FormEvent<HTMLFormElement>) => {
@@ -145,6 +148,14 @@ export const PresentMode: React.FC<PresentModeProps> = ({
     window.clearTimeout(idleTimer.current);
     idleTimer.current = window.setTimeout(() => setControlsVisible(false), IDLE_MS);
   }, [videoWindow]);
+
+  const frameHold = useFrameStepHold(videoRef, (seconds, lastFrameTime) => {
+    wake();
+    const video = videoRef.current;
+    return video ? seek(frameStepTarget(video.currentTime, seconds, lastFrameTime), true) : false;
+  });
+
+  useEffect(() => frameHold.stop(), [currentIndex, frameHold]);
 
   // Each clip shows its caption for a moment, auto-advance included.
   useEffect(() => {
@@ -192,15 +203,16 @@ export const PresentMode: React.FC<PresentModeProps> = ({
       // Let the seek field, slider, speed picker and focused buttons behave natively.
       const target = e.target;
       if (
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLSelectElement ||
+        isPlaybackInput(target) ||
         (target instanceof HTMLButtonElement && (e.key === " " || e.key === "Enter"))
       ) return;
 
       // Keep the recording player's document shortcuts from running behind the dialog.
       e.stopPropagation();
       const skip = skipForKey(e);
-      if (skip) {
+      if (frameHold.keyDown(e, skip?.frame ? skip.seconds : undefined)) {
+        e.preventDefault();
+      } else if (skip) {
         e.preventDefault();
         runSkip(skip);
       } else if (e.key === " ") {
@@ -214,7 +226,7 @@ export const PresentMode: React.FC<PresentModeProps> = ({
     };
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [onClose, togglePlay, goToNext, goToPrev, runSkip, wake]);
+  }, [onClose, togglePlay, goToNext, goToPrev, runSkip, wake, frameHold]);
 
   if (!currentClip) {
     return null;
@@ -244,6 +256,7 @@ export const PresentMode: React.FC<PresentModeProps> = ({
       } : undefined}
       src={formatVideoSrc(currentClip.output_path)}
       onPlay={() => {
+        frameHold.stop();
         soughtToEnd.current = false;
         setIsPlaying(true);
       }}

@@ -5,6 +5,15 @@ export const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 // Match the main player's frame stepping, which assumes 30 fps.
 const FRAME_DURATION = 1 / 30;
 
+export const frameStepTarget = (time: number, offset: number, lastFrameTime?: number): number => {
+  if (lastFrameTime !== undefined) {
+    // Seek just inside the adjacent frame to allow for timestamp rounding.
+    const target = lastFrameTime + offset + 0.001;
+    if (Math.sign(target - time) === Math.sign(offset)) return target;
+  }
+  return time + offset;
+};
+
 export interface VideoSkip {
   key: Exclude<keyof typeof TRANSPORT_KEYS, "play">;
   text: string;

@@ -52,8 +52,9 @@ import { errorCode, withCause } from "../utils/errors";
 import { savedDrawingsKey, selectSavedDrawings } from "../../shared/clipDrawings";
 import { projectPlaybackKey, resumePosition } from "../utils/projectPlayback";
 import { useClipDrawingSync } from "../hooks/useClipDrawingSync";
+import { isPlaybackInput, useFrameStepHold } from "../hooks/useFrameStepHold";
 import { parseVideoTime } from "../utils/format";
-import { PLAYBACK_RATES, SKIPS_BACK, SKIPS_FORWARD, skipForKey, type VideoSkip } from "../utils/videoTransport";
+import { frameStepTarget, PLAYBACK_RATES, SKIPS_BACK, SKIPS_FORWARD, skipForKey, type VideoSkip } from "../utils/videoTransport";
 
 const mac = isMacPlatform(navigator.platform);
 const transportKey = (name: keyof typeof TRANSPORT_KEYS) =>
@@ -293,15 +294,39 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
     const [timeSearchValue, setTimeSearchValue] = useState("");
     const [timeSearchError, setTimeSearchError] = useState<string | null>(null);
 
+    const stepFrame = (seconds: number, lastFrameTime?: number): boolean => {
+      const video = videoRef.current;
+      if (!video) return false;
+
+      const dur = Number.isFinite(video.duration) ? video.duration : duration;
+      if (dur <= 0) return false;
+      if (!video.paused) {
+        video.pause();
+        setIsPlaying(false);
+      }
+
+      const newTime = Math.max(0, Math.min(dur, frameStepTarget(video.currentTime, seconds, lastFrameTime)));
+      if (newTime === video.currentTime) return false;
+      video.currentTime = newTime;
+      setCurrentTime(newTime);
+      onTimeUpdate(newTime);
+      return true;
+    };
+    const frameHold = useFrameStepHold(videoRef, stepFrame);
+
     // Expose methods to parent component
     useImperativeHandle(ref, () => ({
       seekTo: (time: number) => {
+        frameHold.stop();
         if (videoRef.current) {
           videoRef.current.currentTime = time;
           setCurrentTime(time);
         }
       },
-      pause: () => videoRef.current?.pause(),
+      pause: () => {
+        frameHold.stop();
+        videoRef.current?.pause();
+      },
       // Current drawing as a native-resolution transparent PNG data URL, or
       // null if nothing is drawn. Used to burn annotations into exported clips.
       getOverlay: (): string | null => {
@@ -521,18 +546,17 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
     useEffect(() => {
       if (!videoPath) return;
       const handleKeyPress = (e: KeyboardEvent) => {
-        // Ignore keyboard shortcuts when user is typing in an input field
-        if (
-          e.target instanceof HTMLInputElement ||
-          e.target instanceof HTMLTextAreaElement ||
-          e.target instanceof HTMLButtonElement ||
-          (e.target as HTMLElement)?.isContentEditable
-        ) {
+        if (isPlaybackInput(e.target)) return;
+
+        const skip = skipForKey(e);
+        if (frameHold.keyDown(e, skip?.frame ? skip.seconds : undefined)) {
+          e.preventDefault();
           return;
         }
+        // Leave Space and Enter to the focused button.
+        if (e.target instanceof HTMLButtonElement) return;
 
         const key = e.key.toLowerCase();
-        const skip = skipForKey(e);
 
         if (key === keyBindings.markInKey) {
           e.preventDefault();
@@ -567,28 +591,7 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
 
       document.addEventListener("keydown", handleKeyPress);
       return () => document.removeEventListener("keydown", handleKeyPress);
-    }, [videoPath, onMarkIn, onMarkOut, onClearMarks, onQuickTag, isPlaying, keyBindings]);
-
-    const stepFrame = (seconds: number) => {
-      const video = videoRef.current;
-      if (video) {
-        // Pause the video if it's playing
-        if (!video.paused) {
-          video.pause();
-          setIsPlaying(false);
-        }
-
-        const dur = Number.isFinite(video.duration) ? video.duration : duration;
-        // Move one frame forward or backward
-        const newTime = Math.max(
-          0,
-          Math.min(dur, video.currentTime + seconds)
-        );
-        video.currentTime = newTime;
-        setCurrentTime(newTime);
-        onTimeUpdate(newTime);
-      }
-    };
+    }, [videoPath, onMarkIn, onMarkOut, onClearMarks, onQuickTag, isPlaying, keyBindings, frameHold]);
 
     const playbackKey = projectId === undefined ? null : projectPlaybackKey(projectId, recordingId);
     const lastSavedSecond = useRef<number | null>(null);
@@ -887,7 +890,10 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
               onTimeUpdate={handleTimeUpdate}
               onLoadedMetadata={handleLoadedMetadata}
               onError={handleVideoError}
-              onPlay={() => setIsPlaying(true)}
+              onPlay={() => {
+                frameHold.stop();
+                setIsPlaying(true);
+              }}
               onPause={() => {
                 setIsPlaying(false);
                 savePlayback(true);
